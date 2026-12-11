@@ -1,3 +1,16 @@
+<<<<<<< HEAD
 __pycache__/
 *.pyc
 .pytest_cache/
+=======
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+
+# Editor files
+.vscode/
+>>>>>>> origin/main
