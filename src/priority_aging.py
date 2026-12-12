@@ -10,24 +10,62 @@ Policy:
 - Ties are resolved using arrival time, then input order.
 """
 
-def priority_aging(processes, aging_interval):
-    if aging_interval <= 0:
-        raise ValueError("Aging interval must be greater than zero.")
+import math
 
-    if not processes:
+from src.metrics import build_result
+
+
+def priority_aging(processes, aging_interval):
+
+    if (
+        isinstance(aging_interval, bool)
+        or not isinstance(aging_interval, (int, float))
+        or not math.isfinite(aging_interval)
+        or aging_interval <= 0
+    ):
+        raise ValueError("Aging interval must be a positive finite number.")
+
+    if not isinstance(processes, (list, tuple)) or not processes:
         raise ValueError("At least one process is required.")
 
     jobs = []
     seen_ids = set()
 
     for index, process in enumerate(processes):
+
+        if not isinstance(process, dict):
+            raise ValueError("Each process must be a dictionary.")
+
+        if not all(
+            key in process
+            for key in ("pid", "arrival", "burst", "priority")
+        ):
+            raise ValueError(
+                "Each process requires pid, arrival, burst, and priority."
+            )
+
         pid = process["pid"]
         arrival = process["arrival"]
         burst = process["burst"]
         priority = process["priority"]
 
+        if not isinstance(pid, str) or not pid.strip():
+            raise ValueError("Process ID must be a non-empty string.")
+
         if pid in seen_ids:
             raise ValueError(f"Duplicate process ID: {pid}")
+
+        for value, field in (
+            (arrival, "arrival"),
+            (burst, "burst"),
+            (priority, "priority")
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{field} must be a finite number.")
 
         if arrival < 0 or burst <= 0 or priority < 1:
             raise ValueError(
@@ -46,29 +84,28 @@ def priority_aging(processes, aging_interval):
             "order": index
         })
 
-    schedule = []
-    metrics = {}
+    gantt = []
     current_time = 0
     completed = 0
 
     while completed < len(jobs):
 
         ready = [
-            p for p in jobs
-            if p["remaining"] and p["arrival"] <= current_time
+            process for process in jobs
+            if process["remaining"]
+            and process["arrival"] <= current_time
         ]
 
         if not ready:
+
             next_arrival = min(
-                p["arrival"] for p in jobs if p["remaining"]
+                process["arrival"]
+                for process in jobs
+                if process["remaining"]
             )
 
             if current_time < next_arrival:
-                schedule.append({
-                    "pid": "IDLE",
-                    "start": current_time,
-                    "end": next_arrival
-                })
+                gantt.append(("IDLE", current_time, next_arrival))
 
             current_time = next_arrival
             continue
@@ -81,74 +118,52 @@ def priority_aging(processes, aging_interval):
 
         selected = min(
             ready,
-            key=lambda p: (
-                effective_priority(p),
-                p["arrival"],
-                p["order"]
+            key=lambda process: (
+                effective_priority(process),
+                process["arrival"],
+                process["order"]
             )
         )
 
         start_time = current_time
         current_time += selected["burst"]
 
-        schedule.append({
-            "pid": selected["pid"],
-            "start": start_time,
-            "end": current_time
-        })
+        gantt.append((
+            selected["pid"],
+            start_time,
+            current_time
+        ))
 
         selected["remaining"] = False
         completed += 1
 
-        turnaround = current_time - selected["arrival"]
-        waiting = turnaround - selected["burst"]
-
-        metrics[selected["pid"]] = {
-            "completion_time": current_time,
-            "turnaround_time": turnaround,
-            "waiting_time": waiting,
-            "effective_priority": effective_priority(selected)
-        }
-
-    summary = {
-        "average_waiting_time": sum(
-            m["waiting_time"] for m in metrics.values()
-        ) / len(metrics),
-
-        "average_turnaround_time": sum(
-            m["turnaround_time"] for m in metrics.values()
-        ) / len(metrics)
-    }
-
-    return schedule, metrics, summary
+    return build_result("Priority Aging", gantt, processes)
 
 
 if __name__ == "__main__":
+
     processes = [
         {"pid": "P1", "arrival": 0, "burst": 5, "priority": 3},
         {"pid": "P2", "arrival": 0, "burst": 3, "priority": 1},
         {"pid": "P3", "arrival": 0, "burst": 2, "priority": 2}
     ]
 
-    schedule, metrics, summary = priority_aging(
-        processes, aging_interval=2
-    )
+    result = priority_aging(processes, aging_interval=2)
 
     print("\nPRIORITY SCHEDULING WITH AGING")
     print("=" * 45)
 
     print("\nGANTT CHART:")
-    for item in schedule:
-        print(
-            f"| {item['pid']} ({item['start']}-{item['end']}) ",
-            end=""
-        )
+
+    for pid, start, end in result["gantt"]:
+        print(f"| {pid} ({start}-{end}) ", end="")
+
     print("|")
 
     print("\nPROCESS METRICS")
     print("Process\tCompletion\tTurnaround\tWaiting")
 
-    for pid, values in metrics.items():
+    for pid, values in result["per_process"].items():
         print(
             f"{pid}\t{values['completion_time']}\t\t"
             f"{values['turnaround_time']}\t\t"
@@ -156,5 +171,5 @@ if __name__ == "__main__":
         )
 
     print("\nAVERAGES")
-    print(f"Average Waiting Time: {summary['average_waiting_time']:.2f}")
-    print(f"Average Turnaround Time: {summary['average_turnaround_time']:.2f}")
+    print(f"Average Waiting Time: {result['avg_waiting']:.2f}")
+    print(f"Average Turnaround Time: {result['avg_turnaround']:.2f}")

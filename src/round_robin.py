@@ -5,43 +5,63 @@ Owner: NDOLI SAMPSON ADJARE KWADWO
 Project: OS200 Group 09 - CPU Scheduling Simulator
 """
 
+import math
 from collections import deque
+
+from src.metrics import build_result
 
 
 def round_robin(processes, quantum):
     """
     Simulate Round Robin CPU scheduling.
 
-    Each process must contain:
-        pid: Process ID
-        arrival: Arrival time
-        burst: CPU burst time
-
-    Returns:
-        schedule: CPU execution timeline
-        metrics: Completion, turnaround and waiting times
+    Returns a standardized result dictionary using build_result().
     """
 
-    if quantum <= 0:
-        raise ValueError("Time quantum must be greater than zero.")
+    if (
+        isinstance(quantum, bool)
+        or not isinstance(quantum, (int, float))
+        or not math.isfinite(quantum)
+        or quantum <= 0
+    ):
+        raise ValueError("Time quantum must be a positive finite number.")
 
-    if not processes:
+    if not isinstance(processes, (list, tuple)) or not processes:
         raise ValueError("At least one process is required.")
 
-    # Validate and prepare processes
     jobs = []
     seen_ids = set()
 
     for process in processes:
+
+        if not isinstance(process, dict):
+            raise ValueError("Each process must be a dictionary.")
+
+        if not all(key in process for key in ("pid", "arrival", "burst")):
+            raise ValueError("Each process requires pid, arrival, and burst.")
+
         pid = process["pid"]
         arrival = process["arrival"]
         burst = process["burst"]
 
+        if not isinstance(pid, str) or not pid.strip():
+            raise ValueError("Process ID must be a non-empty string.")
+
         if pid in seen_ids:
             raise ValueError(f"Duplicate process ID: {pid}")
 
+        for value, field in ((arrival, "arrival"), (burst, "burst")):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{field} must be a finite number.")
+
         if arrival < 0 or burst <= 0:
-            raise ValueError("Arrival must be non-negative and burst must be positive.")
+            raise ValueError(
+                "Arrival must be non-negative and burst must be positive."
+            )
 
         seen_ids.add(pid)
 
@@ -52,32 +72,24 @@ def round_robin(processes, quantum):
             "remaining": burst
         })
 
-    # Stable sorting by arrival time
-    jobs.sort(key=lambda p: p["arrival"])
+    jobs.sort(key=lambda process: process["arrival"])
 
     ready_queue = deque()
-    schedule = []
-    completion_times = {}
+    gantt = []
 
     current_time = 0
     next_job = 0
 
     while next_job < len(jobs) or ready_queue:
 
-        # If no process is ready, advance CPU to next arrival
         if not ready_queue and next_job < len(jobs):
+
             next_arrival = jobs[next_job]["arrival"]
 
             if current_time < next_arrival:
-                schedule.append({
-                    "pid": "IDLE",
-                    "start": current_time,
-                    "end": next_arrival
-                })
-
+                gantt.append(("IDLE", current_time, next_arrival))
                 current_time = next_arrival
 
-        # Add all arrived processes
         while (
             next_job < len(jobs)
             and jobs[next_job]["arrival"] <= current_time
@@ -88,7 +100,6 @@ def round_robin(processes, quantum):
         if not ready_queue:
             continue
 
-        # Select next process
         process = ready_queue.popleft()
 
         start_time = current_time
@@ -97,14 +108,12 @@ def round_robin(processes, quantum):
         current_time += execution_time
         process["remaining"] -= execution_time
 
-        schedule.append({
-            "pid": process["pid"],
-            "start": start_time,
-            "end": current_time
-        })
+        gantt.append((
+            process["pid"],
+            start_time,
+            current_time
+        ))
 
-        # Admit newly arrived processes before re-queuing
-        # the process that just used the CPU.
         while (
             next_job < len(jobs)
             and jobs[next_job]["arrival"] <= current_time
@@ -114,39 +123,8 @@ def round_robin(processes, quantum):
 
         if process["remaining"] > 0:
             ready_queue.append(process)
-        else:
-            completion_times[process["pid"]] = current_time
 
-    # Calculate performance metrics
-    metrics = {}
-
-    for process in jobs:
-        pid = process["pid"]
-        completion = completion_times[pid]
-
-        turnaround = completion - process["arrival"]
-        waiting = turnaround - process["burst"]
-
-        metrics[pid] = {
-            "completion_time": completion,
-            "turnaround_time": turnaround,
-            "waiting_time": waiting
-        }
-
-    average_waiting = sum(
-        m["waiting_time"] for m in metrics.values()
-    ) / len(metrics)
-
-    average_turnaround = sum(
-        m["turnaround_time"] for m in metrics.values()
-    ) / len(metrics)
-
-    summary = {
-        "average_waiting_time": average_waiting,
-        "average_turnaround_time": average_turnaround
-    }
-
-    return schedule, metrics, summary
+    return build_result("Round Robin", gantt, processes)
 
 
 if __name__ == "__main__":
@@ -157,21 +135,15 @@ if __name__ == "__main__":
         {"pid": "P3", "arrival": 0, "burst": 1}
     ]
 
-    schedule, metrics, summary = round_robin(
-        processes, quantum=2
-    )
+    result = round_robin(processes, quantum=2)
 
     print("\nROUND ROBIN CPU SCHEDULING")
     print("=" * 45)
 
     print("\nGANTT CHART:")
 
-    for item in schedule:
-        print(
-            f"| {item['pid']} "
-            f"({item['start']}-{item['end']}) ",
-            end=""
-        )
+    for pid, start, end in result["gantt"]:
+        print(f"| {pid} ({start}-{end}) ", end="")
 
     print("|")
 
@@ -179,7 +151,7 @@ if __name__ == "__main__":
     print("-" * 65)
     print("Process\tCompletion\tTurnaround\tWaiting")
 
-    for pid, values in metrics.items():
+    for pid, values in result["per_process"].items():
         print(
             f"{pid}\t"
             f"{values['completion_time']}\t\t"
@@ -188,5 +160,5 @@ if __name__ == "__main__":
         )
 
     print("\nAVERAGES")
-    print(f"Average Waiting Time: {summary['average_waiting_time']:.2f}")
-    print(f"Average Turnaround Time: {summary['average_turnaround_time']:.2f}")
+    print(f"Average Waiting Time: {result['avg_waiting']:.2f}")
+    print(f"Average Turnaround Time: {result['avg_turnaround']:.2f}")
