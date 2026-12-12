@@ -1,162 +1,97 @@
-# OS200-Group09-CPUScheduling
+# OS200 Group 09 – CPU Scheduling Simulator
 
+## Project Overview
 
+This project implements four CPU scheduling algorithms in Python. It provides process scheduling, Gantt chart generation, and performance metrics.
 
-\## Module 2: CPU Scheduling
+## Implemented Algorithms
 
+### 1. First Come First Served (FCFS)
+File: `src/fcfs.py`
 
+- Executes processes according to arrival time.
+- Calculates completion time, turnaround time, and waiting time.
+- Handles CPU idle periods.
 
-This module implements two CPU scheduling algorithms in Python.
+### 2. Shortest Job First (SJF)
+File: `src/sjf.py`
 
+- Uses non-preemptive scheduling.
+- Selects the available process with the shortest burst time.
+- Resolves ties using arrival time and input order.
+- Handles CPU idle periods.
 
+### 3. Round Robin
+File: `src/round_robin.py`
 
-\### 1. Round Robin Scheduling
+- Uses a configurable time quantum.
+- Executes processes in a circular ready queue.
+- Supports multiple processes and CPU idle periods.
+- Calculates scheduling performance metrics.
 
+### 4. Priority Scheduling with Aging
+File: `src/priority_aging.py`
 
+- Lower numeric values represent higher priority.
+- Waiting processes gain one priority level per aging interval.
+- Uses non-preemptive scheduling.
+- Resolves ties using arrival time and input order.
+- Helps prevent process starvation.
 
-File: `src/round\_robin.py`
+## Shared Performance Metrics
 
+The algorithms use the shared function in `src/metrics.py`.
 
+The returned dictionary contains:
 
-\- Uses a configurable time quantum.
+- `name`: Scheduling algorithm name.
+- `gantt`: Gantt chart entries.
+- `per_process`: Individual process metrics.
+- `avg_waiting`: Average waiting time.
+- `avg_turnaround`: Average turnaround time.
 
-\- Processes execute in a circular ready queue.
+## Running the Algorithms
 
-\- Calculates completion time, turnaround time and waiting time.
-
-\- Handles CPU idle periods.
-
-
-
-Example:
-
-
-
-```python
-
-from src.round\_robin import round\_robin
-
-
-
-processes = \[
-
-&#x20;   {"pid": "P1", "arrival": 0, "burst": 5},
-
-&#x20;   {"pid": "P2", "arrival": 0, "burst": 3}
-
-]
-
-
-
-schedule, metrics, summary = round\_robin(processes, quantum=2)
-
-```
-
-
-
-\### 2. Priority Scheduling with Aging
-
-
-
-File: `src/priority\_aging.py`
-
-
-
-\- Lower numeric values represent higher priority.
-
-\- Waiting processes gain one priority level per aging interval.
-
-\- Non-preemptive scheduling.
-
-\- Equal priorities are resolved by arrival time, then input order.
-
-\- Calculates completion, turnaround and waiting times.
-
-
-
-Example:
-
-
-
-```python
-
-from src.priority\_aging import priority\_aging
-
-
-
-processes = \[
-
-&#x20;   {"pid": "P1", "arrival": 0, "burst": 5, "priority": 3},
-
-&#x20;   {"pid": "P2", "arrival": 0, "burst": 3, "priority": 1}
-
-]
-
-
-
-schedule, metrics, summary = priority\_aging(
-
-&#x20;   processes,
-
-&#x20;   aging\_interval=2
-
-)
-
-```
-
-
-
-\### Running the Algorithms
-
-
-
-Run Round Robin:
-
-
+Run each algorithm from the project root:
 
 ```bash
-
-python src/round\_robin.py
-
+python -m src.fcfs
+python -m src.sjf
+python -m src.round_robin
+python -m src.priority_aging
 ```
 
+## Running Unit Tests
 
-
-Run Priority Scheduling with Aging:
-
-
+Install pytest if it is not already installed:
 
 ```bash
-
-python src/priority\_aging.py
-
+python -m pip install pytest
 ```
 
-
-
-\### Running Unit Tests
-
-
-
-Run all Module 2 tests:
-
-
+Run all tests:
 
 ```bash
-
-python -m unittest discover -s tests -v
-
+python -m pytest tests -v
 ```
 
+Run tests for an individual algorithm:
 
+```bash
+python -m pytest tests/test_fcfs.py -v
+python -m pytest tests/test_sjf.py -v
+python -m pytest tests/test_round_robin.py -v
+python -m pytest tests/test_priority_aging.py -v
+```
 
-\### Test Coverage
+## Test Coverage
 
+| Algorithm | Number of Tests |
+|---|---:|
+| FCFS | 1 |
+| SJF | 6 |
+| Round Robin | 5 |
+| Priority Aging | 7 |
+| **Total** | **19** |
 
-
-\- Round Robin: 5 unit tests.
-
-\- Priority Scheduling with Aging: 7 unit tests.
-
-
-
+All 19 tests have passed.
