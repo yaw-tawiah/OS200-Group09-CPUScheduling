@@ -5,21 +5,21 @@ def build_result(name, gantt, processes, **extra):
     """
     Build a standardized CPU scheduling result.
 
-    Args:
-        name: Name of the scheduling algorithm.
-        gantt: List of (pid, start, end) tuples.
-        processes: List of process dictionaries.
-
-    Returns:
-        A dictionary containing the Gantt chart, process metrics,
-        and average performance metrics.
+    Calculates:
+    - Completion time
+    - Turnaround time
+    - Waiting time
+    - Average waiting time
+    - Average turnaround time
+    - CPU utilization
+    - Throughput
     """
 
     if not isinstance(processes, (list, tuple)) or not processes:
         raise ValueError("At least one process is required.")
 
-    if not isinstance(gantt, (list, tuple)):
-        raise ValueError("Gantt chart must be a list or tuple.")
+    if not isinstance(gantt, (list, tuple)) or not gantt:
+        raise ValueError("Gantt chart must be a non-empty list or tuple.")
 
     process_ids = set()
     completion_times = {}
@@ -56,6 +56,8 @@ def build_result(name, gantt, processes, **extra):
 
         process_ids.add(pid)
 
+    busy_time = 0
+
     for entry in gantt:
         if not isinstance(entry, (list, tuple)) or len(entry) != 3:
             raise ValueError("Each Gantt entry must contain pid, start, and end.")
@@ -71,13 +73,16 @@ def build_result(name, gantt, processes, **extra):
                 or not isinstance(value, (int, float))
                 or not math.isfinite(value)
             ):
-                raise ValueError("Gantt start and end times must be finite numbers.")
+                raise ValueError(
+                    "Gantt start and end times must be finite numbers."
+                )
 
         if start < 0 or end <= start:
             raise ValueError("Gantt end time must be greater than start time.")
 
         if pid != "IDLE":
             completion_times[pid] = end
+            busy_time += end - start
 
     per_process = {}
 
@@ -110,11 +115,22 @@ def build_result(name, gantt, processes, **extra):
         item["turnaround_time"] for item in per_process.values()
     ) / count
 
+    start_time = min(entry[1] for entry in gantt)
+    finish_time = max(entry[2] for entry in gantt)
+
+    total_time = finish_time - start_time
+
+    cpu_utilization = (busy_time / total_time) * 100
+
+    throughput = count / total_time
+
     return {
         "name": name,
         "gantt": list(gantt),
         "per_process": per_process,
         "avg_waiting": average_waiting,
         "avg_turnaround": average_turnaround,
+        "cpu_utilization": cpu_utilization,
+        "throughput": throughput,
         **extra,
     }
