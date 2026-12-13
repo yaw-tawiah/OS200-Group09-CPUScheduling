@@ -7,6 +7,7 @@ from src.fcfs import fcfs
 from src.sjf import sjf
 from src.round_robin import round_robin
 from src.priority_aging import priority_aging
+from src.mlfq import mlfq
 from src.visualizer import show_gantt
 
 
@@ -19,8 +20,9 @@ def display_menu():
     print("2. Shortest Job First (SJF)")
     print("3. Round Robin")
     print("4. Priority Scheduling with Aging")
-    print("5. Compare All Algorithms")
-    print("6. Exit")
+    print("5. Multilevel Feedback Queue (MLFQ)")
+    print("6. Compare All Algorithms")
+    print("7. Exit")
 
     print("=" * 55)
 
@@ -70,7 +72,8 @@ def compare_algorithms(processes, quantum, aging_interval):
         fcfs(processes),
         sjf(processes),
         round_robin(processes, quantum),
-        priority_aging(processes, aging_interval)
+        priority_aging(processes, aging_interval),
+        mlfq(processes, (quantum, quantum * 2, quantum * 4))
     ]
 
     print("\n" + "=" * 105)
@@ -139,7 +142,7 @@ def run_simulator():
 
         display_menu()
 
-        choice = input("\nSelect an option (1-6): ").strip()
+        choice = input("\nSelect an option (1-7): ").strip()
 
         try:
 
@@ -166,17 +169,28 @@ def run_simulator():
                 show_gantt(result)
 
             elif choice == "5":
+                quantum = float(input("Enter MLFQ top-queue time quantum: "))
+                boost = float(input("Enter priority boost interval (0 = off): "))
+                cs_cost = float(input("Enter context-switch cost (0 = none): "))
+                result = mlfq(
+                    processes, (quantum, quantum * 2, quantum * 4),
+                    boost=boost or None, cs_cost=cs_cost
+                )
+                display_results(result)
+                show_gantt(result)
+
+            elif choice == "6":
                 quantum = float(input("Enter Round Robin time quantum: "))
                 interval = float(input("Enter Priority Aging interval: "))
 
                 compare_algorithms(processes, quantum, interval)
 
-            elif choice == "6":
+            elif choice == "7":
                 print("\nThank you for using the simulator!")
                 break
 
             else:
-                print("\nInvalid selection. Please choose 1-6.")
+                print("\nInvalid selection. Please choose 1-7.")
 
         except ValueError as error:
             print(f"\nScheduling error: {error}")
