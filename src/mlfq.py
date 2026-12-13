@@ -42,13 +42,15 @@ class SimResult:
 
 
 def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] = None,
-             fcfs_last: bool = False) -> SimResult:
-    """Stage 5: priority boost.
+             cs_cost: int = 0, fcfs_last: bool = False) -> SimResult:
+    """Stage 6: context-switch cost.
+
+    When the CPU goes to a process different from the one that ran last,
+    cs_cost time units are lost. The first dispatch and a dispatch after an
+    idle gap are free.
 
     Takes the loader's process dictionaries. Every `boost` time units all
     processes move back to the top queue, so long jobs cannot starve.
-    The loop now tracks one `running` process, which makes it easy to add the
-    context-switch cost in the next stage.
     """
     procs = [_Proc(p["pid"], int(p["arrival"]), int(p["burst"])) for p in processes]
     n = len(procs)
@@ -59,7 +61,8 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] =
     t = 0
     idx = 0
     running: Optional[_Proc] = None
-    done = 0
+    last_pid = None
+    switches = cs_time = idle_time = done = 0
     next_boost = boost if boost else None
     segments: List[Segment] = []
 
@@ -102,11 +105,20 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] =
             q = next((i for i, qq in enumerate(queues) if qq), None)
             if q is None:                      # nothing ready: CPU idle
                 log("idle", None, None)
+                idle_time += 1
+                last_pid = None
                 tick()
                 continue
             running = queues[q].popleft()
             slice_len = running.remaining if (fcfs_last and q == last_level) else quanta[q]
             slice_used = 0
+            if last_pid is not None and last_pid != running.pid:
+                switches += 1
+                for _ in range(cs_cost):
+                    log("cs", None, None)
+                    cs_time += 1
+                    tick()
+            last_pid = running.pid
 
         # run the chosen process for one time unit
         if running.first_start is None:
@@ -128,4 +140,5 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] =
             queues[running.level].append(running)
             running = None
 
-    return SimResult(segments, procs, {})
+    metrics = {"context_switches": switches, "cs_time": cs_time, "idle_time": idle_time}
+    return SimResult(segments, procs, metrics)
