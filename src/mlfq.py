@@ -7,6 +7,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
+from src.metrics import build_result
+
 
 @dataclass
 class _Proc:
@@ -180,3 +182,45 @@ def per_process_table(sim: SimResult):
         rows.append((p.pid, p.arrival, p.burst, p.first_start, p.finish,
                      tat, tat - p.burst, p.first_start - p.arrival))
     return rows
+
+
+# ------------------------------------------- entry point for the group table
+def mlfq(processes, quanta=(2, 4, 8), boost=None, cs_cost=0, fcfs_last=False):
+    """MLFQ in the same shape as fcfs(), sjf(), round_robin(), priority_aging().
+
+    Whole-number quanta, boost and cs_cost are expected; other values are rounded.
+    """
+    quanta = tuple(max(1, int(round(q))) for q in quanta)
+    boost = int(round(boost)) if boost else None
+    cs_cost = int(round(cs_cost))
+    sim = simulate(processes, quanta, boost, cs_cost, fcfs_last)
+
+    # The shared metrics function only knows process ids and "IDLE".
+    shared_gantt = [(s.pid if s.kind == "run" else "IDLE", s.start, s.end)
+                    for s in sim.segments]
+    m = sim.metrics
+    result = build_result(
+        "MLFQ", shared_gantt, processes,
+        avg_response=m["avg_response"],
+        context_switches=m["context_switches"],
+        cs_time=m["cs_time"],
+        idle_time=m["idle_time"],
+        makespan=m["makespan"],
+        quanta=quanta, boost=boost, cs_cost=cs_cost,
+        segments=sim.segments,
+    )
+    # Show switches as "CS" (the metrics above already treated them as non-busy).
+    labels = {"run": None, "cs": "CS", "idle": "IDLE"}
+    result["gantt"] = [(s.pid if s.kind == "run" else labels[s.kind], s.start, s.end)
+                       for s in sim.segments]
+    return result
+
+
+if __name__ == "__main__":
+    import sys
+    from src.loader import load_processes
+    path = sys.argv[1] if len(sys.argv) > 1 else "data/mlfq_sample_mix.csv"
+    r = mlfq(load_processes(path), cs_cost=1, boost=20)
+    for k in ("name", "avg_waiting", "avg_turnaround", "avg_response", "cpu_utilization",
+              "throughput", "context_switches"):
+        print(f"{k}: {r[k]}")
