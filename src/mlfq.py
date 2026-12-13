@@ -3,8 +3,9 @@ Module 3 (Option 1): MLFQ scheduler and context-switch cost.
 
 Module owner: ODURO JACOB (<225IT02000252>)
 """
+from collections import deque
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 
 @dataclass
@@ -38,3 +39,59 @@ class SimResult:
     segments: List[Segment]
     processes: List[_Proc]
     metrics: dict
+
+
+def simulate(processes: Sequence[dict], quanta=(2, 4, 8)) -> SimResult:
+    """Stage 2: queues and dispatch loop.
+
+    Takes the loader's process dictionaries. For now every process runs to
+    completion once dispatched; time slices, demotion and preemption come later.
+    """
+    procs = [_Proc(p["pid"], int(p["arrival"]), int(p["burst"])) for p in processes]
+    n = len(procs)
+    pending = sorted(procs, key=lambda p: p.arrival)   # stable sort
+    queues = [deque() for _ in quanta]                 # one queue per level
+
+    t = 0
+    idx = 0
+    done = 0
+    segments: List[Segment] = []
+
+    def log(kind, pid, level):
+        """Record the time unit [t, t+1) and merge it with the previous block."""
+        if segments:
+            s = segments[-1]
+            if s.kind == kind and s.pid == pid and s.level == level and s.end == t:
+                s.end = t + 1
+                return
+        segments.append(Segment(kind, t, t + 1, pid, level))
+
+    def admit():
+        """Move every process that has arrived by time t into the top queue."""
+        nonlocal idx
+        while idx < n and pending[idx].arrival <= t:
+            pending[idx].level = 0
+            queues[0].append(pending[idx])
+            idx += 1
+
+    admit()
+    while done < n:
+        # pick the first process from the highest non-empty queue
+        q = next((i for i, qq in enumerate(queues) if qq), None)
+        if q is None:                       # nothing ready: CPU is idle
+            log("idle", None, None)
+            t += 1
+            admit()
+            continue
+        p = queues[q].popleft()
+        if p.first_start is None:
+            p.first_start = t
+        while p.remaining > 0:              # run to completion (for now)
+            log("run", p.pid, p.level)
+            p.remaining -= 1
+            t += 1
+            admit()
+        p.finish = t
+        done += 1
+
+    return SimResult(segments, procs, {})
