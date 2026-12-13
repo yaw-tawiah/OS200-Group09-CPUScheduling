@@ -41,16 +41,21 @@ class SimResult:
     metrics: dict
 
 
-def simulate(processes: Sequence[dict], quanta=(2, 4, 8)) -> SimResult:
-    """Stage 2: queues and dispatch loop.
+def simulate(processes: Sequence[dict], quanta=(2, 4, 8),
+             fcfs_last: bool = False) -> SimResult:
+    """Stage 4: time slices, demotion and preemption.
 
-    Takes the loader's process dictionaries. For now every process runs to
-    completion once dispatched; time slices, demotion and preemption come later.
+    Takes the loader's process dictionaries. A process runs for at most one
+    time slice (quanta[level]); if it is not finished it drops one level.
+    fcfs_last=True lets the bottom queue run each process to completion.
+    A new arrival in a higher queue preempts the running process, which goes
+    to the back of its own queue. Boost and context-switch cost come later.
     """
     procs = [_Proc(p["pid"], int(p["arrival"]), int(p["burst"])) for p in processes]
     n = len(procs)
     pending = sorted(procs, key=lambda p: p.arrival)   # stable sort
     queues = [deque() for _ in quanta]                 # one queue per level
+    last_level = len(quanta) - 1
 
     t = 0
     idx = 0
@@ -86,12 +91,26 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8)) -> SimResult:
         p = queues[q].popleft()
         if p.first_start is None:
             p.first_start = t
-        while p.remaining > 0:              # run to completion (for now)
+        limit = p.remaining if (fcfs_last and q == last_level) else quanta[q]
+        used = 0
+        preempted = False
+        while p.remaining > 0 and used < limit:
             log("run", p.pid, p.level)
             p.remaining -= 1
+            used += 1
             t += 1
             admit()
-        p.finish = t
-        done += 1
+            # a process in a higher queue is now waiting: stop and give way
+            if p.remaining > 0 and used < limit and any(queues[i] for i in range(p.level)):
+                preempted = True
+                break
+        if p.remaining == 0:
+            p.finish = t
+            done += 1
+        elif preempted:                     # keeps its level, back of the queue
+            queues[p.level].append(p)
+        else:                               # used the whole slice: demote
+            p.level = min(p.level + 1, last_level)
+            queues[p.level].append(p)
 
     return SimResult(segments, procs, {})
