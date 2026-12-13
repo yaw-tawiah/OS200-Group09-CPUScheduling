@@ -1,7 +1,41 @@
 """
 Module 3 (Option 1): MLFQ scheduler and context-switch cost.
 
-Module owner: ODURO JACOB (<225IT02000252>)
+Module owner: ODURO JACOB (225IT02000252)
+
+Use it like the other algorithms:
+
+    from src.loader import load_processes
+    from src.mlfq import mlfq
+
+    result = mlfq(load_processes("data/mlfq_sample_mix.csv"),
+                  quanta=(2, 4, 8), boost=20, cs_cost=1)
+
+`result` is the shared dictionary from src.metrics.build_result (name, gantt,
+per_process, avg_waiting, avg_turnaround, cpu_utilization, throughput) plus
+extra MLFQ keys: avg_response, context_switches, cs_time, idle_time,
+makespan, quanta, boost, cs_cost and segments.
+
+Conventions (copy these into the README and the report):
+  * Time is in whole units; the simulator advances one unit at a time.
+  * New processes enter the top queue (level 0).
+  * A process that uses its whole time slice is demoted one level
+    (the bottom level stays at the bottom).
+  * A process that is preempted by a higher-level arrival stays at its level
+    and goes to the back of that queue (its unused slice is not carried over).
+  * A higher queue always preempts a lower one (checked after every time unit).
+  * Priority boost: every `boost` time units all processes move back to level 0.
+  * If an arrival and a slice expiry happen at the same instant, the arrival
+    is queued first.
+  * Context switch: when the CPU is given to a process different from the one
+    that ran last, `cs_cost` time units are spent switching. The very first
+    dispatch is free, and so is a dispatch after an idle gap (the CPU was not
+    holding any process). Arrivals during a switch are queued, but the chosen
+    process still runs at least one unit before it can be preempted.
+  * Response time = first time the process gets the CPU (after any switch)
+    minus its arrival time.
+  * The shared Gantt chart shows context switches as "CS" and idle time as
+    "IDLE". The shared metrics function counts both as non-busy time.
 """
 from collections import deque
 from dataclasses import dataclass, field
