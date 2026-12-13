@@ -1,0 +1,67 @@
+[
+  {
+    "pid": "LONG",
+    "arrival": 0,
+    "burst": 30
+  },
+  {
+    "pid": "S0",
+    "arrival": 3,
+    "burst": 2
+  },
+  {
+    "pid": "S1",
+    "arrival": 5,
+    "burst": 2
+  },
+  {
+    "pid": "S2",
+    "arrival": 7,
+    "burst": 2
+  },
+  {
+    "pid": "S3",
+    "arrival": 9,
+    "burst": 2
+  },
+  {
+    "pid": "S4",
+    "arrival": 11,
+    "burst": 2
+  },
+  {
+    "pid": "S5",
+    "arrival": 13,
+    "burst": 2
+  },
+  {
+    "pid": "S6",
+    "arrival": 15,
+    "burst": 2
+  },
+  {
+    "pid": "S7",
+    "arrival": 17,
+    "burst": 2
+  },
+  {
+    "pid": "S8",
+    "arrival": 19,
+    "burst": 2
+  },
+  {
+    "pid": "S9",
+    "arrival": 21,
+    "burst": 2
+  },
+  {
+    "pid": "S10",
+    "arrival": 23,
+    "burst": 2
+  },
+  {
+    "pid": "S11",
+    "arrival": 25,
+    "burst": 2
+  }
+]

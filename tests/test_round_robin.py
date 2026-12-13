@@ -13,27 +13,33 @@ class TestRoundRobin(unittest.TestCase):
             {"pid": "P3", "arrival": 0, "burst": 1}
         ]
 
-        schedule, metrics, summary = round_robin(processes, 2)
+        result = round_robin(processes, 2)
+
+        metrics = result["per_process"]
 
         self.assertEqual(metrics["P1"]["completion_time"], 9)
         self.assertEqual(metrics["P2"]["completion_time"], 8)
         self.assertEqual(metrics["P3"]["completion_time"], 5)
-        self.assertAlmostEqual(summary["average_waiting_time"], 4.33, places=2)
+
+        self.assertAlmostEqual(result["avg_waiting"], 4.33, places=2)
 
     def test_idle_time(self):
         processes = [
             {"pid": "P1", "arrival": 3, "burst": 2}
         ]
 
-        schedule, metrics, summary = round_robin(processes, 2)
+        result = round_robin(processes, 2)
 
-        self.assertEqual(schedule[0]["pid"], "IDLE")
-        self.assertEqual(schedule[0]["start"], 0)
-        self.assertEqual(schedule[0]["end"], 3)
+        gantt = result["gantt"]
+        metrics = result["per_process"]
+
+        self.assertEqual(gantt[0], ("IDLE", 0, 3))
         self.assertEqual(metrics["P1"]["completion_time"], 5)
 
     def test_invalid_quantum(self):
-        processes = [{"pid": "P1", "arrival": 0, "burst": 4}]
+        processes = [
+            {"pid": "P1", "arrival": 0, "burst": 4}
+        ]
 
         with self.assertRaises(ValueError):
             round_robin(processes, 0)
