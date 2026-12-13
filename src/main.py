@@ -7,6 +7,7 @@ from src.fcfs import fcfs
 from src.sjf import sjf
 from src.round_robin import round_robin
 from src.priority_aging import priority_aging
+from src.visualizer import show_gantt
 
 
 def display_menu():
@@ -97,6 +98,11 @@ def compare_algorithms(processes, quantum, aging_interval):
 
     print("-" * 105)
 
+    print("\nDisplaying graphical Gantt charts...")
+
+    for result in results:
+        show_gantt(result)
+
     ranked = sorted(results, key=lambda result: result["avg_waiting"])
 
     print("\nPERFORMANCE RANKING")
@@ -140,20 +146,24 @@ def run_simulator():
             if choice == "1":
                 result = fcfs(processes)
                 display_results(result)
+                show_gantt(result)
 
             elif choice == "2":
                 result = sjf(processes)
                 display_results(result)
+                show_gantt(result)
 
             elif choice == "3":
                 quantum = float(input("Enter time quantum: "))
                 result = round_robin(processes, quantum)
                 display_results(result)
+                show_gantt(result)
 
             elif choice == "4":
                 interval = float(input("Enter aging interval: "))
                 result = priority_aging(processes, interval)
                 display_results(result)
+                show_gantt(result)
 
             elif choice == "5":
                 quantum = float(input("Enter Round Robin time quantum: "))
