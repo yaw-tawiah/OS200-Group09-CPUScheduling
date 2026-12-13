@@ -43,15 +43,23 @@ class SimResult:
 
 def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] = None,
              cs_cost: int = 0, fcfs_last: bool = False) -> SimResult:
-    """Stage 6: context-switch cost.
+    """Run MLFQ and return the timeline, finished processes and metrics.
 
     When the CPU goes to a process different from the one that ran last,
     cs_cost time units are lost. The first dispatch and a dispatch after an
     idle gap are free.
+    quanta     time slice per queue level (len = number of queues)
+    boost      priority-boost interval (None or 0 = off)
+    cs_cost    time units lost on every switch to a different process
+    fcfs_last  if True the bottom queue runs each process to completion
 
     Takes the loader's process dictionaries. Every `boost` time units all
     processes move back to the top queue, so long jobs cannot starve.
     """
+    if not quanta or any(q <= 0 for q in quanta):
+        raise ValueError("quanta must be positive numbers")
+    if cs_cost < 0 or (boost is not None and boost < 0):
+        raise ValueError("cs_cost and boost cannot be negative")
     procs = [_Proc(p["pid"], int(p["arrival"]), int(p["burst"])) for p in processes]
     n = len(procs)
     pending = sorted(procs, key=lambda p: p.arrival)   # stable sort
@@ -140,5 +148,35 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] =
             queues[running.level].append(running)
             running = None
 
-    metrics = {"context_switches": switches, "cs_time": cs_time, "idle_time": idle_time}
-    return SimResult(segments, procs, metrics)
+    return SimResult(segments, procs, _metrics(procs, t, switches, cs_time, idle_time))
+
+
+def _metrics(procs, makespan, switches, cs_time, idle_time):
+    """Averages and totals for one finished simulation."""
+    n = len(procs)
+    if n == 0:
+        return {}
+    tat = [p.finish - p.arrival for p in procs]
+    wait = [tat[i] - p.burst for i, p in enumerate(procs)]
+    resp = [p.first_start - p.arrival for p in procs]
+    busy = sum(p.burst for p in procs)
+    return {
+        "avg_waiting": sum(wait) / n,
+        "avg_turnaround": sum(tat) / n,
+        "avg_response": sum(resp) / n,
+        "context_switches": switches,
+        "cs_time": cs_time,
+        "idle_time": idle_time,
+        "makespan": makespan,
+        "cpu_utilisation": busy / makespan,
+    }
+
+
+def per_process_table(sim: SimResult):
+    """Rows of (pid, arrival, burst, first_start, finish, turnaround, waiting, response)."""
+    rows = []
+    for p in sim.processes:
+        tat = p.finish - p.arrival
+        rows.append((p.pid, p.arrival, p.burst, p.first_start, p.finish,
+                     tat, tat - p.burst, p.first_start - p.arrival))
+    return rows
