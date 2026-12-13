@@ -41,15 +41,14 @@ class SimResult:
     metrics: dict
 
 
-def simulate(processes: Sequence[dict], quanta=(2, 4, 8),
+def simulate(processes: Sequence[dict], quanta=(2, 4, 8), boost: Optional[int] = None,
              fcfs_last: bool = False) -> SimResult:
-    """Stage 4: time slices, demotion and preemption.
+    """Stage 5: priority boost.
 
-    Takes the loader's process dictionaries. A process runs for at most one
-    time slice (quanta[level]); if it is not finished it drops one level.
-    fcfs_last=True lets the bottom queue run each process to completion.
-    A new arrival in a higher queue preempts the running process, which goes
-    to the back of its own queue. Boost and context-switch cost come later.
+    Takes the loader's process dictionaries. Every `boost` time units all
+    processes move back to the top queue, so long jobs cannot starve.
+    The loop now tracks one `running` process, which makes it easy to add the
+    context-switch cost in the next stage.
     """
     procs = [_Proc(p["pid"], int(p["arrival"]), int(p["burst"])) for p in processes]
     n = len(procs)
@@ -59,7 +58,9 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8),
 
     t = 0
     idx = 0
+    running: Optional[_Proc] = None
     done = 0
+    next_boost = boost if boost else None
     segments: List[Segment] = []
 
     def log(kind, pid, level):
@@ -79,38 +80,52 @@ def simulate(processes: Sequence[dict], quanta=(2, 4, 8),
             queues[0].append(pending[idx])
             idx += 1
 
+    def tick():
+        """Advance the clock one unit, then admit arrivals and apply the boost."""
+        nonlocal t, next_boost
+        t += 1
+        admit()
+        if next_boost is not None and t >= next_boost:
+            for lvl in range(1, len(queues)):
+                while queues[lvl]:
+                    p = queues[lvl].popleft()
+                    p.level = 0
+                    queues[0].append(p)
+            if running is not None:
+                running.level = 0
+            next_boost += boost
+
     admit()
+    slice_len = slice_used = 0
     while done < n:
-        # pick the first process from the highest non-empty queue
-        q = next((i for i, qq in enumerate(queues) if qq), None)
-        if q is None:                       # nothing ready: CPU is idle
-            log("idle", None, None)
-            t += 1
-            admit()
-            continue
-        p = queues[q].popleft()
-        if p.first_start is None:
-            p.first_start = t
-        limit = p.remaining if (fcfs_last and q == last_level) else quanta[q]
-        used = 0
-        preempted = False
-        while p.remaining > 0 and used < limit:
-            log("run", p.pid, p.level)
-            p.remaining -= 1
-            used += 1
-            t += 1
-            admit()
-            # a process in a higher queue is now waiting: stop and give way
-            if p.remaining > 0 and used < limit and any(queues[i] for i in range(p.level)):
-                preempted = True
-                break
-        if p.remaining == 0:
-            p.finish = t
+        if running is None:
+            q = next((i for i, qq in enumerate(queues) if qq), None)
+            if q is None:                      # nothing ready: CPU idle
+                log("idle", None, None)
+                tick()
+                continue
+            running = queues[q].popleft()
+            slice_len = running.remaining if (fcfs_last and q == last_level) else quanta[q]
+            slice_used = 0
+
+        # run the chosen process for one time unit
+        if running.first_start is None:
+            running.first_start = t
+        log("run", running.pid, running.level)
+        running.remaining -= 1
+        slice_used += 1
+        tick()
+
+        if running.remaining == 0:
+            running.finish = t
             done += 1
-        elif preempted:                     # keeps its level, back of the queue
-            queues[p.level].append(p)
-        else:                               # used the whole slice: demote
-            p.level = min(p.level + 1, last_level)
-            queues[p.level].append(p)
+            running = None
+        elif slice_used >= slice_len:          # used the whole slice: demote
+            running.level = min(running.level + 1, last_level)
+            queues[running.level].append(running)
+            running = None
+        elif any(queues[i] for i in range(running.level)):   # preempted
+            queues[running.level].append(running)
+            running = None
 
     return SimResult(segments, procs, {})
