@@ -5,6 +5,7 @@ OS200 Group 09 - CPU Scheduling Simulator
 from src.loader import load_processes
 from src.fcfs import fcfs
 from src.sjf import sjf
+from src.srtf import srtf
 from src.round_robin import round_robin
 from src.priority_aging import priority_aging
 from src.mlfq import mlfq
@@ -22,7 +23,8 @@ def display_menu():
     print("4. Priority Scheduling with Aging")
     print("5. Multilevel Feedback Queue (MLFQ)")
     print("6. Compare All Algorithms")
-    print("7. Exit")
+    print("7. Shortest Remaining Time First (SRTF)")
+    print("8. Exit")
 
     print("=" * 55)
 
@@ -71,6 +73,7 @@ def compare_algorithms(processes, quantum, aging_interval):
     results = [
         fcfs(processes),
         sjf(processes),
+        srtf(processes),
         round_robin(processes, quantum),
         priority_aging(processes, aging_interval),
         mlfq(processes, (quantum, quantum * 2, quantum * 4))
@@ -142,7 +145,7 @@ def run_simulator():
 
         display_menu()
 
-        choice = input("\nSelect an option (1-7): ").strip()
+        choice = input("\nSelect an option (1-8): ").strip()
 
         try:
 
@@ -186,11 +189,16 @@ def run_simulator():
                 compare_algorithms(processes, quantum, interval)
 
             elif choice == "7":
+                result = srtf(processes)
+                display_results(result)
+                show_gantt(result)
+
+            elif choice == "8":
                 print("\nThank you for using the simulator!")
                 break
 
             else:
-                print("\nInvalid selection. Please choose 1-7.")
+                print("\nInvalid selection. Please choose 1-8.")
 
         except ValueError as error:
             print(f"\nScheduling error: {error}")
